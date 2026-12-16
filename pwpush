@@ -19,7 +19,10 @@ import secrets
 import string
 import sys
 
-import argcomplete
+try:
+    import argcomplete
+except ModuleNotFoundError as ex:
+    pass
 import requests
 
 
@@ -28,62 +31,89 @@ def autogen_or_stdin_pw():
     if not sys.stdin.isatty():
         password = sys.stdin.readline().rstrip()
     else:
-        password = ''.join(secrets.choice(alphabet) for _ in range(20))  # for a 20-character password
+        password = ''.join(
+            secrets.choice(alphabet) for _ in range(20)
+        )  # for a 20-character password
     return password
 
 
 parser = argparse.ArgumentParser(description='Accept a password from stdin.')
-parser.add_argument('-u', '--url', type=str,
-                    help="Optional: Specify the URL of a local pwpush instance. ex: pwpush -u https://foobar.com",
-                    default="https://pwpush.com")
+parser.add_argument(
+    '-u', '--url', type=str,
+    help="Optional: Specify the URL of a local pwpush instance. ex: pwpush -u "
+         "https://foobar.com",
+    default="https://eu.pwpush.com",
+)
 authentication_group = parser.add_argument_group('User authentication')
-authentication_group.add_argument('-T', '--token', type=str, required=False,
-                                  help="Optional: Specify the Bearer token to login to pwpush instance.")
-authentication_group.add_argument('-n', '--note', type=str, required=False,
-                                  help="Optional: If authenticated, the URL encoded note for this push. Visible only "
-                                       "to the push creator.")
-parser.add_argument('-p', '--password', type=str,
-                    help="Optional: User defined password.", default=autogen_or_stdin_pw())
-parser.add_argument('-P', '--passphrase', type=str, required=False,
-                    help="Optional: Specify passphrase to give to view the created push.")
-parser.add_argument('-r', '--retrieval-step', action='store_true', required=False,
-                    help="Optional: Flag to avoid  chat systems and URL scanners from eating up views.")
+authentication_group.add_argument(
+    '-T', '--token', type=str, required=False,
+    help="Optional: Specify the Bearer token to login to pwpush instance.",
+)
+authentication_group.add_argument(
+    '-n', '--note', type=str, required=False,
+    help="Optional: If authenticated, the URL encoded note for this push. Visible only "
+         "to the push creator.",
+)
+parser.add_argument(
+    '-p', '--password', type=str,
+    help="Optional: User defined password.", default=autogen_or_stdin_pw(),
+)
+parser.add_argument(
+    '-P', '--passphrase', type=str, required=False,
+    help="Optional: Specify passphrase to give to view the created push.",
+)
+parser.add_argument(
+    '-r', '--retrieval-step', action='store_true', required=False,
+    help="Optional: Flag to avoid  chat systems and URL scanners from eating up views.",
+)
 expiration_group = parser.add_argument_group('Expiration of pushes')
-expiration_group.add_argument('-d', '--days', type=int,
-                              help="Optional: Specify the amount of days after which the password should expire. "
-                                   "Defaults to 2.",
-                              default=2)
-expiration_group.add_argument('-v', '--views', type=int,
-                              help="Optional: Specify the amount of views after which the password should expire. "
-                                   "Defaults to 10.",
-                              default=10)
-expiration_group.add_argument('-D', '--deletable', action='store_true', required=False,
-                              help="Optional: Flag to allow users to delete password once retrieved.")
-argcomplete.autocomplete(parser)
+expiration_group.add_argument(
+    '-d', '--days', type=int,
+    help="Optional: Specify the amount of days after which the password should expire. "
+         "Defaults to 2.",
+    default=2,
+)
+expiration_group.add_argument(
+    '-v', '--views', type=int,
+    help="Optional: Specify the amount of views after which the password should "
+         "expire. "
+         "Defaults to 10.",
+    default=10,
+)
+expiration_group.add_argument(
+    '-D', '--deletable', action='store_true', required=False,
+    help="Optional: Flag to allow users to delete password once retrieved.",
+)
+try:
+    argcomplete.autocomplete(parser)
+except NameError as ex:
+    pass
 args = parser.parse_args()
 
 headers = {}
 
-payload = {
-    'password[payload]': args.password,
-    'password[expire_after_days]': args.days,
-    'password[expire_after_views]': args.views,
-    'password[retrieval_step]': str(args.retrieval_step).lower(),
-    'password[deletable_by_viewer]': str(args.deletable).lower(),
+data = {
+    'push': {
+        'payload': args.password,
+        'expire_after_days': args.days,
+        'expire_after_views': args.views,
+        'retrieval_step': str(args.retrieval_step).lower(),
+        'deletable_by_viewer': str(args.deletable).lower(),
+    },
 }
 
 if args.token:
     headers['Authorization'] = f'Bearer {args.token}'
 
     if args.note:
-        payload['password[note]'] = args.note
+        data['push']['note'] = args.note
 
 if args.passphrase:
-    payload['password[passphrase]'] = args.passphrase
+    data['push']['passphrase'] = args.passphrase
 
-r = requests.post(f"{args.url}/p.json", headers=headers, data=payload)
-r_response = json.loads(r.content)['url_token']
+r = requests.post(f"{args.url}/api/v2/pushes", headers=headers, json=data)
+r_response = json.loads(r.content)['html_url']
 
 # Console output
 print(f'Pass is: {args.password}')
-print(f'URL: {args.url}/p/{r_response}')
+print(f'URL: {r_response}')
