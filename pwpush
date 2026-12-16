@@ -97,8 +97,8 @@ data = {
         'payload': args.password,
         'expire_after_days': args.days,
         'expire_after_views': args.views,
-        'retrieval_step': str(args.retrieval_step).lower(),
-        'deletable_by_viewer': str(args.deletable).lower(),
+        'retrieval_step': args.retrieval_step,
+        'deletable_by_viewer': args.deletable,
     },
 }
 
